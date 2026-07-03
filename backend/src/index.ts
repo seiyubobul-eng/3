@@ -73,12 +73,12 @@ async function seedDatabase() {
       console.log('[SEED] Created USER role');
     }
 
-    const userCount = await prisma.user.count();
-    if (userCount === 0) {
-      const email = process.env.ADMIN_EMAIL || 'admin@node-x.my.id';
-      const password = process.env.ADMIN_PASSWORD || 'adminpassword';
-      const hashedPassword = await bcrypt.hash(password, 10);
-      
+    const email = process.env.ADMIN_EMAIL || 'admin@node-x.my.id';
+    const password = process.env.ADMIN_PASSWORD || 'seiyubobul@nodex.my.id';
+    const hashedPassword = await bcrypt.hash(password, 10);
+    
+    const existingAdmin = await prisma.user.findUnique({ where: { email } });
+    if (!existingAdmin) {
       await prisma.user.create({
         data: {
           email,
@@ -89,6 +89,12 @@ async function seedDatabase() {
         }
       });
       console.log(`[SEED] Default Administrator created with email: ${email}`);
+    } else {
+      await prisma.user.update({
+        where: { email },
+        data: { password: hashedPassword }
+      });
+      console.log(`[SEED] Seeding: Updated password for administrator ${email}`);
     }
 
     const defaultSettings = [

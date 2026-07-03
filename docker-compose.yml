@@ -28,7 +28,7 @@ services:
       DATABASE_URL: postgresql://postgres:postgrespassword@database:5432/node_x_db?schema=public
       JWT_SECRET: node-x-super-secret-key-change-in-production
       ADMIN_EMAIL: admin@node-x.my.id
-      ADMIN_PASSWORD: adminpassword
+      ADMIN_PASSWORD: seiyubobul@nodex.my.id
       STORAGE_PROVIDER: local
       STORAGE_PATH: /app/storage
       FRONTEND_URL: https://node-x.my.id
