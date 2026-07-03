@@ -38,6 +38,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.authMiddleware = authMiddleware;
 exports.optionalAuthMiddleware = optionalAuthMiddleware;
+exports.adminMiddleware = adminMiddleware;
 const jwt = __importStar(require("jsonwebtoken"));
 const db_1 = __importDefault(require("../services/db"));
 async function authMiddleware(req, res, next) {
@@ -102,4 +103,12 @@ async function optionalAuthMiddleware(req, res, next) {
         // Ignore validation errors for optional authentication
     }
     next();
+}
+async function adminMiddleware(req, res, next) {
+    await authMiddleware(req, res, () => {
+        if (req.user?.role !== 'ADMIN') {
+            return res.status(403).json({ error: 'Only administrators are allowed to perform this action' });
+        }
+        next();
+    });
 }

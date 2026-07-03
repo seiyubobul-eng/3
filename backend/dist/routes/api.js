@@ -58,40 +58,40 @@ router.get('/auth/session', auth_1.authMiddleware, auth_2.getSession);
 // --- EXPLORER / FOLDER MANAGEMENT ---
 router.get('/explorer/items', auth_1.optionalAuthMiddleware, (0, authorize_1.folderGate)('read'), explorer_1.listItems);
 // New Folder Endpoints (Admin Controlled / Permissions)
-router.post('/folders', auth_1.authMiddleware, folders_1.createFolder);
+router.post('/folders', auth_1.adminMiddleware, folders_1.createFolder);
 router.post('/folders/:id/unlock', auth_1.optionalAuthMiddleware, folders_1.unlockFolder);
-router.patch('/folders/:id', auth_1.authMiddleware, folders_1.updateFolder);
-router.delete('/folders/:id', auth_1.authMiddleware, folders_1.deleteFolder);
-router.patch('/folders/:id/permissions', auth_1.authMiddleware, folders_1.updateFolderPermissions);
+router.patch('/folders/:id', auth_1.adminMiddleware, folders_1.updateFolder);
+router.delete('/folders/:id', auth_1.adminMiddleware, folders_1.deleteFolder);
+router.patch('/folders/:id/permissions', auth_1.adminMiddleware, folders_1.updateFolderPermissions);
 // Deprecated folder paths fallback to align compatibility
-router.post('/folder', auth_1.authMiddleware, folders_1.createFolder);
-router.patch('/folder/:id/rename', auth_1.authMiddleware, folders_1.updateFolder);
-router.patch('/folder/:id/move', auth_1.authMiddleware, folders_1.updateFolder);
-router.delete('/folder/:id', auth_1.authMiddleware, folders_1.deleteFolder);
-// --- FILE MANAGEMENT (Admin or optional folderGate write uploads) ---
-router.post('/file/upload', auth_1.optionalAuthMiddleware, (0, authorize_1.folderGate)('write'), upload.array('files'), file_1.uploadFiles);
-router.post('/file/upload-chunk', auth_1.optionalAuthMiddleware, (0, authorize_1.folderGate)('write'), upload.single('file'), file_1.uploadChunk);
-router.patch('/file/:id/rename', auth_1.authMiddleware, file_1.renameFile);
-router.patch('/file/:id/move', auth_1.authMiddleware, file_1.moveFile);
-router.delete('/file/:id', auth_1.authMiddleware, file_1.deleteFile);
+router.post('/folder', auth_1.adminMiddleware, folders_1.createFolder);
+router.patch('/folder/:id/rename', auth_1.adminMiddleware, folders_1.updateFolder);
+router.patch('/folder/:id/move', auth_1.adminMiddleware, folders_1.updateFolder);
+router.delete('/folder/:id', auth_1.adminMiddleware, folders_1.deleteFolder);
+// --- FILE MANAGEMENT (Admin only) ---
+router.post('/file/upload', auth_1.adminMiddleware, upload.array('files'), file_1.uploadFiles);
+router.post('/file/upload-chunk', auth_1.adminMiddleware, upload.single('file'), file_1.uploadChunk);
+router.patch('/file/:id/rename', auth_1.adminMiddleware, file_1.renameFile);
+router.patch('/file/:id/move', auth_1.adminMiddleware, file_1.moveFile);
+router.delete('/file/:id', auth_1.adminMiddleware, file_1.deleteFile);
 // --- PUBLIC FILE ACCESS (Supports sharing parameters & permissions checks) ---
 router.get('/file/preview/:id', auth_1.optionalAuthMiddleware, file_1.previewFile);
 router.get('/file/download/:id', auth_1.optionalAuthMiddleware, file_1.downloadFile);
 // --- SHARING MANAGEMENT ---
-router.post('/shares', auth_1.authMiddleware, share_1.createShare);
+router.post('/shares', auth_1.adminMiddleware, share_1.createShare);
 router.get('/shares/:hash', share_1.getShare);
 router.post('/shares/:hash/unlock', share_1.unlockShare);
 // --- GLOBAL SETTINGS & TRASH & LOGS (Admin Only) ---
 router.get('/settings', settings_1.getSettings);
-router.put('/settings', auth_1.authMiddleware, settings_1.updateSettings);
-router.get('/settings/stats', auth_1.authMiddleware, settings_1.getDashboardStats);
-router.get('/settings/logs', auth_1.authMiddleware, settings_1.getLogs);
-router.get('/settings/trash', auth_1.authMiddleware, settings_1.getTrash);
-router.post('/settings/trash/:id/restore', auth_1.authMiddleware, settings_1.restoreTrash);
-router.delete('/settings/trash/:id', auth_1.authMiddleware, settings_1.emptyTrashItem);
+router.put('/settings', auth_1.adminMiddleware, settings_1.updateSettings);
+router.get('/settings/stats', auth_1.adminMiddleware, settings_1.getDashboardStats);
+router.get('/settings/logs', auth_1.adminMiddleware, settings_1.getLogs);
+router.get('/settings/trash', auth_1.adminMiddleware, settings_1.getTrash);
+router.post('/settings/trash/:id/restore', auth_1.adminMiddleware, settings_1.restoreTrash);
+router.delete('/settings/trash/:id', auth_1.adminMiddleware, settings_1.emptyTrashItem);
 // --- ADMIN MANAGEMENT ROUTES ---
-router.get('/admin/users', auth_1.authMiddleware, admin_1.listUsers);
-router.patch('/admin/users/:id/status', auth_1.authMiddleware, admin_1.updateUserStatus);
-router.patch('/admin/users/:id/role', auth_1.authMiddleware, admin_1.updateUserRole);
-router.delete('/admin/users/:id', auth_1.authMiddleware, admin_1.deleteUser);
+router.get('/admin/users', auth_1.adminMiddleware, admin_1.listUsers);
+router.patch('/admin/users/:id/status', auth_1.adminMiddleware, admin_1.updateUserStatus);
+router.patch('/admin/users/:id/role', auth_1.adminMiddleware, admin_1.updateUserRole);
+router.delete('/admin/users/:id', auth_1.adminMiddleware, admin_1.deleteUser);
 exports.default = router;

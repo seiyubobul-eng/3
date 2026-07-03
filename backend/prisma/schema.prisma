@@ -45,6 +45,8 @@ model Folder {
   name           String
   visibility     String           @default("PUBLIC") // "PUBLIC", "PROTECTED", "PRIVATE"
   passwordHash   String?
+  isProtected    Boolean          @default(false)
+  totalDownloads Int              @default(0)
   allowUpload    Boolean          @default(false)
   ownerId        String?
   owner          User?            @relation(fields: [ownerId], references: [id], onDelete: SetNull)
@@ -67,6 +69,7 @@ model File {
   size            BigInt
   folderId        String?
   folder          Folder?           @relation(fields: [folderId], references: [id], onDelete: Cascade)
+  downloadCount   Int               @default(0)
   shareLinks      ShareLink[]
   downloadHistory DownloadHistory[]
   trashItems      Trash[]
@@ -151,7 +154,7 @@ model DownloadHistory {
   id        String   @id @default(uuid())
   fileId    String
   file      File     @relation(fields: [fileId], references: [id], onDelete: Cascade)
-  ipAddress String?
+  ip        String?
   userAgent String?
-  timestamp DateTime @default(now())
+  createdAt DateTime @default(now())
 }

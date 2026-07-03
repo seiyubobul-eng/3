@@ -86,8 +86,9 @@ async function createFolder(req, res) {
         if (req.user?.role !== 'ADMIN') {
             return res.status(403).json({ error: 'Only administrators can create folders' });
         }
+        const isProtected = !!password;
         let passwordHash = null;
-        if (visibility === 'PROTECTED' && password) {
+        if (isProtected) {
             const rounds = parseInt(process.env.BCRYPT_ROUNDS || '10', 10);
             passwordHash = await bcrypt.hash(password, rounds);
         }
@@ -95,7 +96,8 @@ async function createFolder(req, res) {
             data: {
                 name,
                 parentFolderId: parentFolderId || null,
-                visibility: visibility || 'PUBLIC',
+                visibility: isProtected ? 'PROTECTED' : (visibility || 'PUBLIC'),
+                isProtected,
                 passwordHash,
                 allowUpload: !!allowUpload,
                 ownerId: req.user.id
@@ -122,7 +124,7 @@ async function unlockFolder(req, res) {
             });
         }
         const folder = await db_1.default.folder.findUnique({ where: { id } });
-        if (!folder || folder.visibility !== 'PROTECTED') {
+        if (!folder || !folder.isProtected) {
             return res.status(400).json({ error: 'Folder is not protected or not found' });
         }
         if (!folder.passwordHash) {
@@ -171,20 +173,30 @@ async function updateFolderPermissions(req, res) {
         if (!folder) {
             return res.status(404).json({ error: 'Folder not found' });
         }
+        let isProtected = folder.isProtected;
         let passwordHash = folder.passwordHash;
-        if (visibility === 'PROTECTED') {
+        if (visibility === 'PUBLIC') {
+            isProtected = false;
+            passwordHash = null;
+        }
+        else if (visibility === 'PROTECTED') {
+            isProtected = true;
             if (password) {
                 const rounds = parseInt(process.env.BCRYPT_ROUNDS || '10', 10);
                 passwordHash = await bcrypt.hash(password, rounds);
             }
         }
-        else {
-            passwordHash = null; // Clear password if visibility changes
+        else if (password) {
+            // If a password is sent regardless of visibility structure
+            isProtected = true;
+            const rounds = parseInt(process.env.BCRYPT_ROUNDS || '10', 10);
+            passwordHash = await bcrypt.hash(password, rounds);
         }
         const updated = await db_1.default.folder.update({
             where: { id },
             data: {
-                visibility: visibility || folder.visibility,
+                visibility: isProtected ? 'PROTECTED' : (visibility || folder.visibility),
+                isProtected,
                 passwordHash,
                 allowUpload: allowUpload !== undefined ? !!allowUpload : folder.allowUpload
             }

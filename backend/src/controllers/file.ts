@@ -44,6 +44,9 @@ async function isExtensionAllowed(filename: string): Promise<boolean> {
 // Single / Multiple File Upload (Standard)
 export async function uploadFiles(req: AuthenticatedRequest, res: Response) {
   try {
+    if (req.user?.role !== 'ADMIN') {
+      return res.status(403).json({ error: 'Only administrators are allowed to upload files' });
+    }
     const folderId = (req.body.folderId as string) || null;
     const files = req.files as Express.Multer.File[];
 
@@ -106,6 +109,9 @@ export async function uploadFiles(req: AuthenticatedRequest, res: Response) {
 // Chunk Upload logic for handling large files
 export async function uploadChunk(req: AuthenticatedRequest, res: Response) {
   try {
+    if (req.user?.role !== 'ADMIN') {
+      return res.status(403).json({ error: 'Only administrators are allowed to upload files' });
+    }
     const { chunkIndex, totalChunks, uploadId, fileName, folderId } = req.body;
     const file = req.file;
 
@@ -185,6 +191,9 @@ export async function uploadChunk(req: AuthenticatedRequest, res: Response) {
 // Rename File
 export async function renameFile(req: AuthenticatedRequest, res: Response) {
   try {
+    if (req.user?.role !== 'ADMIN') {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
     const { id } = req.params;
     const { name } = req.body;
     if (!name) {
@@ -206,6 +215,9 @@ export async function renameFile(req: AuthenticatedRequest, res: Response) {
 // Move File
 export async function moveFile(req: AuthenticatedRequest, res: Response) {
   try {
+    if (req.user?.role !== 'ADMIN') {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
     const { id } = req.params;
     const { folderId } = req.body;
 
@@ -224,6 +236,9 @@ export async function moveFile(req: AuthenticatedRequest, res: Response) {
 // Delete File (Move to Trash)
 export async function deleteFile(req: AuthenticatedRequest, res: Response) {
   try {
+    if (req.user?.role !== 'ADMIN') {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
     const { id } = req.params;
 
     const file = await prisma.file.findUnique({
@@ -318,10 +333,24 @@ export async function streamFile(req: Request, res: Response, asAttachment = fal
       await prisma.downloadHistory.create({
         data: {
           fileId: file.id,
-          ipAddress: req.headers['x-forwarded-for'] as string || req.ip || null,
+          ip: req.headers['x-forwarded-for'] as string || req.ip || null,
           userAgent: req.headers['user-agent'] || null
         }
       }).catch(() => {});
+
+      // Increment file downloadCount
+      await prisma.file.update({
+        where: { id: file.id },
+        data: { downloadCount: { increment: 1 } }
+      }).catch(() => {});
+
+      // Increment folder totalDownloads if folderId exists
+      if (file.folderId) {
+        await prisma.folder.update({
+          where: { id: file.folderId },
+          data: { totalDownloads: { increment: 1 } }
+        }).catch(() => {});
+      }
     }
 
     stream.pipe(res);

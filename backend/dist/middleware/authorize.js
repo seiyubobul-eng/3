@@ -61,15 +61,15 @@ async function checkFolderAccess(folderId, action, req) {
     if (req.user && req.user.role === 'ADMIN') {
         return { authorized: true };
     }
-    // 2. Modify operations (delete, rename, move) are restricted to admin
+    // 2. Modify operations (delete, rename, move, write) are restricted to admin
     if (action === 'delete') {
         return { authorized: false, reason: 'Only administrators are allowed to modify structure' };
     }
+    if (action === 'write') {
+        return { authorized: false, reason: 'Only administrators are allowed to upload or modify files' };
+    }
     // 3. Root directory access rules
     if (!folderId) {
-        if (action === 'write') {
-            return { authorized: false, reason: 'Only administrators can write at the root level' };
-        }
         return { authorized: true };
     }
     // 4. Fetch requested folder
@@ -84,7 +84,7 @@ async function checkFolderAccess(folderId, action, req) {
         return { authorized: false, reason: 'This folder is private' };
     }
     const unlockedList = getUnlockedFolders(req);
-    if (folder.visibility === 'PROTECTED' && !unlockedList.includes(folderId)) {
+    if (folder.isProtected && !unlockedList.includes(folderId)) {
         return { authorized: false, reason: 'Password verification required', folder };
     }
     // 6. Chain validation (check all parents for PRIVATE or PROTECTED)
@@ -96,14 +96,10 @@ async function checkFolderAccess(folderId, action, req) {
         if (parent.visibility === 'PRIVATE') {
             return { authorized: false, reason: 'Parent folder is private' };
         }
-        if (parent.visibility === 'PROTECTED' && !unlockedList.includes(parent.id)) {
+        if (parent.isProtected && !unlockedList.includes(parent.id)) {
             return { authorized: false, reason: 'Parent folder is protected', folder: parent };
         }
         currentId = parent.parentFolderId;
-    }
-    // 7. Write upload checks
-    if (action === 'write' && !folder.allowUpload) {
-        return { authorized: false, reason: 'Upload is disabled for this folder' };
     }
     return { authorized: true, folder };
 }

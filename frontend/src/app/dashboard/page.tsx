@@ -710,7 +710,7 @@ export default function Dashboard() {
     );
   }
 
-  const canUpload = user?.role === 'ADMIN' || (currentFolder && currentFolder.allowUpload);
+  const canUpload = user?.role === 'ADMIN';
 
   return (
     <div className="min-h-screen bg-gray-950 text-gray-100 flex flex-col md:flex-row relative overflow-hidden">
@@ -873,7 +873,7 @@ export default function Dashboard() {
                     </button>
                   )}
 
-                  {(user?.role === 'ADMIN' || (currentFolder && currentFolder.allowUpload)) && (
+                  {user?.role === 'ADMIN' && (
                     <button onClick={() => fileInputRef.current?.click()} className="flex items-center gap-2 py-2 px-3.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold shadow-lg shadow-blue-500/15 transition-all">
                       <Upload className="w-4 h-4" />
                       <span>Upload Files</span>
@@ -1019,14 +1019,12 @@ export default function Dashboard() {
                               </div>
                               <div className="flex flex-col gap-0.5 min-w-0">
                                 <span className="text-xs font-semibold text-white truncate max-w-full flex items-center gap-1">
-                                  {folder.visibility === 'PROTECTED' && <Lock className="w-3 h-3 text-amber-400 flex-shrink-0" />}
-                                  {folder.visibility === 'PRIVATE' && <ShieldAlert className="w-3 h-3 text-purple-400 flex-shrink-0" />}
+                                  {folder.isProtected && <Lock className="w-3 h-3 text-amber-400 flex-shrink-0" />}
                                   <span>{folder.name}</span>
                                 </span>
-                                <span className="text-[10px] text-gray-500 flex items-center gap-1">
-                                  {folder.visibility === 'PROTECTED' && <span>🔒 Protected</span>}
-                                  {folder.visibility === 'PRIVATE' && <span>👑 Admin Only</span>}
-                                  {folder.visibility === 'PUBLIC' && <span>🌐 Public</span>}
+                                <span className="text-[10px] text-gray-500 flex flex-col gap-0.5">
+                                  {folder.isProtected && <span className="flex items-center gap-1 text-amber-400">🔒 Protected</span>}
+                                  <span>Downloads: {folder.totalDownloads || 0}</span>
                                 </span>
                               </div>
                               {/* Quick actions for hover state */}
@@ -1047,16 +1045,17 @@ export default function Dashboard() {
                               <div className="col-span-6 flex items-center gap-3">
                                 <Folder className="w-4 h-4 text-blue-400" />
                                 <span className="text-xs font-medium text-white truncate flex items-center gap-1.5">
-                                  {folder.visibility === 'PROTECTED' && <Lock className="w-3.5 h-3.5 text-amber-400" />}
-                                  {folder.visibility === 'PRIVATE' && <ShieldAlert className="w-3.5 h-3.5 text-purple-400" />}
+                                  {folder.isProtected && <Lock className="w-3.5 h-3.5 text-amber-400" />}
                                   <span>{folder.name}</span>
-                                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-white/5 text-gray-400 ml-2">
-                                    {folder.visibility}
-                                  </span>
+                                  {folder.isProtected && (
+                                    <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-400 ml-2 font-bold">
+                                      🔒 Protected
+                                    </span>
+                                  )}
                                 </span>
                               </div>
                               <div className="col-span-3 text-xs text-gray-500">{new Date(folder.createdAt).toLocaleDateString()}</div>
-                              <div className="col-span-2 text-xs text-gray-500">--</div>
+                              <div className="col-span-2 text-xs text-gray-500">Downloads: {folder.totalDownloads || 0}</div>
                               <div className="col-span-1 flex items-center justify-end gap-2">
                                 <button onClick={(e) => { e.stopPropagation(); openShareModal(folder, true); }} className="p-1 text-gray-400 hover:text-white rounded">
                                   <Link2 className="w-3.5 h-3.5" />
@@ -1090,7 +1089,10 @@ export default function Dashboard() {
                               </div>
                               <div className="flex flex-col gap-0.5 max-w-full">
                                 <span className="text-xs font-semibold text-white truncate max-w-full">{file.originalName}</span>
-                                <span className="text-[10px] text-gray-500">{formatBytes(file.size)}</span>
+                                <span className="text-[10px] text-gray-500 flex flex-col gap-0.5 w-full">
+                                  <span>{formatBytes(file.size)}</span>
+                                  <span className="text-gray-400 text-[9px]">Downloaded {file.downloadCount || 0} times</span>
+                                </span>
                               </div>
                               {/* Hover Quick Actions */}
                               <div className="absolute top-3 right-3 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
@@ -1112,7 +1114,10 @@ export default function Dashboard() {
                                 <span className="text-xs font-medium text-white truncate">{file.originalName}</span>
                               </div>
                               <div className="col-span-3 text-xs text-gray-500">{new Date(file.createdAt).toLocaleDateString()}</div>
-                              <div className="col-span-2 text-xs text-gray-500">{formatBytes(file.size)}</div>
+                              <div className="col-span-2 text-xs text-gray-500">
+                                <div>{formatBytes(file.size)}</div>
+                                <div className="text-[9px] text-gray-400">Downloaded {file.downloadCount || 0} times</div>
+                              </div>
                               <div className="col-span-1 flex items-center justify-end gap-2">
                                 <a href={`${BACKEND_URL}/api/file/download/${file.id}`} download className="p-1 text-gray-400 hover:text-white rounded">
                                   <Download className="w-3.5 h-3.5" />

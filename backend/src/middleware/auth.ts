@@ -80,3 +80,13 @@ export async function optionalAuthMiddleware(req: AuthenticatedRequest, res: Res
   }
   next();
 }
+
+export async function adminMiddleware(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  await authMiddleware(req, res, () => {
+    if (req.user?.role !== 'ADMIN') {
+      return res.status(403).json({ error: 'Only administrators are allowed to perform this action' });
+    }
+    next();
+  });
+}
+

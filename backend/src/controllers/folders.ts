@@ -52,8 +52,9 @@ export async function createFolder(req: AuthenticatedRequest, res: Response) {
       return res.status(403).json({ error: 'Only administrators can create folders' });
     }
 
+    const isProtected = !!password;
     let passwordHash = null;
-    if (visibility === 'PROTECTED' && password) {
+    if (isProtected) {
       const rounds = parseInt(process.env.BCRYPT_ROUNDS || '10', 10);
       passwordHash = await bcrypt.hash(password, rounds);
     }
@@ -62,7 +63,8 @@ export async function createFolder(req: AuthenticatedRequest, res: Response) {
       data: {
         name,
         parentFolderId: parentFolderId || null,
-        visibility: visibility || 'PUBLIC',
+        visibility: isProtected ? 'PROTECTED' : (visibility || 'PUBLIC'),
+        isProtected,
         passwordHash,
         allowUpload: !!allowUpload,
         ownerId: req.user.id
@@ -93,7 +95,7 @@ export async function unlockFolder(req: AuthenticatedRequest, res: Response) {
     }
 
     const folder = await prisma.folder.findUnique({ where: { id } });
-    if (!folder || folder.visibility !== 'PROTECTED') {
+    if (!folder || !folder.isProtected) {
       return res.status(400).json({ error: 'Folder is not protected or not found' });
     }
 
@@ -152,24 +154,35 @@ export async function updateFolderPermissions(req: AuthenticatedRequest, res: Re
       return res.status(404).json({ error: 'Folder not found' });
     }
 
+    let isProtected = folder.isProtected;
     let passwordHash = folder.passwordHash;
-    if (visibility === 'PROTECTED') {
+
+    if (visibility === 'PUBLIC') {
+      isProtected = false;
+      passwordHash = null;
+    } else if (visibility === 'PROTECTED') {
+      isProtected = true;
       if (password) {
         const rounds = parseInt(process.env.BCRYPT_ROUNDS || '10', 10);
         passwordHash = await bcrypt.hash(password, rounds);
       }
-    } else {
-      passwordHash = null; // Clear password if visibility changes
+    } else if (password) {
+      // If a password is sent regardless of visibility structure
+      isProtected = true;
+      const rounds = parseInt(process.env.BCRYPT_ROUNDS || '10', 10);
+      passwordHash = await bcrypt.hash(password, rounds);
     }
 
     const updated = await prisma.folder.update({
       where: { id },
       data: {
-        visibility: visibility || folder.visibility,
+        visibility: isProtected ? 'PROTECTED' : (visibility || folder.visibility),
+        isProtected,
         passwordHash,
         allowUpload: allowUpload !== undefined ? !!allowUpload : folder.allowUpload
       }
     });
+
 
     await logActivity('Folder Permissions Update', `Updated permissions for "${folder.name}"`, req);
     return res.json({ success: true, folder: updated });

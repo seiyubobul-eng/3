@@ -58,19 +58,19 @@ export async function getDashboardStats(req: AuthenticatedRequest, res: Response
     startOfToday.setHours(0, 0, 0, 0);
 
     const downloadToday = await prisma.downloadHistory.count({
-      where: { timestamp: { gte: startOfToday } }
+      where: { createdAt: { gte: startOfToday } }
     });
 
     const startOfSevenDaysAgo = new Date();
     startOfSevenDaysAgo.setDate(startOfSevenDaysAgo.getDate() - 7);
     const downloadWeek = await prisma.downloadHistory.count({
-      where: { timestamp: { gte: startOfSevenDaysAgo } }
+      where: { createdAt: { gte: startOfSevenDaysAgo } }
     });
 
     const startOfThirtyDaysAgo = new Date();
     startOfThirtyDaysAgo.setDate(startOfThirtyDaysAgo.getDate() - 30);
     const downloadMonth = await prisma.downloadHistory.count({
-      where: { timestamp: { gte: startOfThirtyDaysAgo } }
+      where: { createdAt: { gte: startOfThirtyDaysAgo } }
     });
 
     // Upload Statistics
@@ -90,7 +90,7 @@ export async function getDashboardStats(req: AuthenticatedRequest, res: Response
 
     // Detailed Download Log list for visualization
     const recentDownloadsRaw = await prisma.downloadHistory.findMany({
-      orderBy: { timestamp: 'desc' },
+      orderBy: { createdAt: 'desc' },
       take: 20,
       include: {
         file: {
@@ -103,10 +103,11 @@ export async function getDashboardStats(req: AuthenticatedRequest, res: Response
       id: d.id,
       fileName: d.file?.originalName || 'Unknown file',
       size: d.file?.size ? d.file.size.toString() : '0',
-      ipAddress: d.ipAddress,
+      ipAddress: d.ip,
       userAgent: d.userAgent,
-      timestamp: d.timestamp
+      timestamp: d.createdAt
     }));
+
 
     return res.json({
       success: true,

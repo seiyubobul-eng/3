@@ -60,17 +60,17 @@ async function getDashboardStats(req, res) {
         const startOfToday = new Date();
         startOfToday.setHours(0, 0, 0, 0);
         const downloadToday = await db_1.default.downloadHistory.count({
-            where: { timestamp: { gte: startOfToday } }
+            where: { createdAt: { gte: startOfToday } }
         });
         const startOfSevenDaysAgo = new Date();
         startOfSevenDaysAgo.setDate(startOfSevenDaysAgo.getDate() - 7);
         const downloadWeek = await db_1.default.downloadHistory.count({
-            where: { timestamp: { gte: startOfSevenDaysAgo } }
+            where: { createdAt: { gte: startOfSevenDaysAgo } }
         });
         const startOfThirtyDaysAgo = new Date();
         startOfThirtyDaysAgo.setDate(startOfThirtyDaysAgo.getDate() - 30);
         const downloadMonth = await db_1.default.downloadHistory.count({
-            where: { timestamp: { gte: startOfThirtyDaysAgo } }
+            where: { createdAt: { gte: startOfThirtyDaysAgo } }
         });
         // Upload Statistics
         const uploadToday = await db_1.default.file.count({
@@ -87,7 +87,7 @@ async function getDashboardStats(req, res) {
         const totalVisitor = uniqueIps.length;
         // Detailed Download Log list for visualization
         const recentDownloadsRaw = await db_1.default.downloadHistory.findMany({
-            orderBy: { timestamp: 'desc' },
+            orderBy: { createdAt: 'desc' },
             take: 20,
             include: {
                 file: {
@@ -99,9 +99,9 @@ async function getDashboardStats(req, res) {
             id: d.id,
             fileName: d.file?.originalName || 'Unknown file',
             size: d.file?.size ? d.file.size.toString() : '0',
-            ipAddress: d.ipAddress,
+            ipAddress: d.ip,
             userAgent: d.userAgent,
-            timestamp: d.timestamp
+            timestamp: d.createdAt
         }));
         return res.json({
             success: true,
