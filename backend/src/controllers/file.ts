@@ -315,7 +315,7 @@ export async function streamFile(req: Request, res: Response, asAttachment = fal
     }
 
     if (asAttachment) {
-      await prisma.downloadLog.create({
+      await prisma.downloadHistory.create({
         data: {
           fileId: file.id,
           ipAddress: req.headers['x-forwarded-for'] as string || req.ip || null,

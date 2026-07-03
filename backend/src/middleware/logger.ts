@@ -6,8 +6,11 @@ export async function logActivity(event: string, details: string | null = null, 
     const ipAddress = req ? (req.headers['x-forwarded-for'] as string || req.ip || req.socket.remoteAddress || null) : null;
     const userAgent = req ? (req.headers['user-agent'] || null) : null;
 
-    await prisma.activityLog.create({
+    const userId = req && (req as any).user ? (req as any).user.id : null;
+
+    await prisma.auditLog.create({
       data: {
+        userId,
         event,
         details,
         ipAddress,

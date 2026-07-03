@@ -42,7 +42,7 @@ export async function getDashboardStats(req: AuthenticatedRequest, res: Response
   try {
     const totalFiles = await prisma.file.count({ where: { trashItems: { none: {} } } });
     const totalFolders = await prisma.folder.count({ where: { trashItems: { none: {} } } });
-    const totalShares = await prisma.share.count();
+    const totalShares = await prisma.shareLink.count();
 
     const sumResult = await prisma.file.aggregate({
       _sum: { size: true },
@@ -51,13 +51,77 @@ export async function getDashboardStats(req: AuthenticatedRequest, res: Response
 
     const storageUsedBytes = sumResult._sum.size ? sumResult._sum.size.toString() : '0';
 
+    // Download Statistics
+    const totalDownloads = await prisma.downloadHistory.count();
+
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+
+    const downloadToday = await prisma.downloadHistory.count({
+      where: { timestamp: { gte: startOfToday } }
+    });
+
+    const startOfSevenDaysAgo = new Date();
+    startOfSevenDaysAgo.setDate(startOfSevenDaysAgo.getDate() - 7);
+    const downloadWeek = await prisma.downloadHistory.count({
+      where: { timestamp: { gte: startOfSevenDaysAgo } }
+    });
+
+    const startOfThirtyDaysAgo = new Date();
+    startOfThirtyDaysAgo.setDate(startOfThirtyDaysAgo.getDate() - 30);
+    const downloadMonth = await prisma.downloadHistory.count({
+      where: { timestamp: { gte: startOfThirtyDaysAgo } }
+    });
+
+    // Upload Statistics
+    const uploadToday = await prisma.file.count({
+      where: {
+        createdAt: { gte: startOfToday },
+        trashItems: { none: {} }
+      }
+    });
+
+    // Visitor Statistics (Unique IPs in Audit logs)
+    const uniqueIps = await prisma.auditLog.groupBy({
+      by: ['ipAddress'],
+      where: { ipAddress: { not: null } }
+    });
+    const totalVisitor = uniqueIps.length;
+
+    // Detailed Download Log list for visualization
+    const recentDownloadsRaw = await prisma.downloadHistory.findMany({
+      orderBy: { timestamp: 'desc' },
+      take: 20,
+      include: {
+        file: {
+          select: { originalName: true, size: true }
+        }
+      }
+    });
+
+    const recentDownloads = recentDownloadsRaw.map(d => ({
+      id: d.id,
+      fileName: d.file?.originalName || 'Unknown file',
+      size: d.file?.size ? d.file.size.toString() : '0',
+      ipAddress: d.ipAddress,
+      userAgent: d.userAgent,
+      timestamp: d.timestamp
+    }));
+
     return res.json({
       success: true,
       stats: {
         totalFiles,
         totalFolders,
         totalShares,
-        storageUsedBytes
+        storageUsedBytes,
+        totalDownloads,
+        totalVisitor,
+        uploadToday,
+        downloadToday,
+        downloadWeek,
+        downloadMonth,
+        recentDownloads
       }
     });
   } catch (err: any) {
@@ -68,9 +132,14 @@ export async function getDashboardStats(req: AuthenticatedRequest, res: Response
 // Fetch activity logs
 export async function getLogs(req: AuthenticatedRequest, res: Response) {
   try {
-    const logs = await prisma.activityLog.findMany({
+    const logs = await prisma.auditLog.findMany({
       orderBy: { timestamp: 'desc' },
-      take: 100 // Last 100 entries
+      take: 100, // Last 100 entries
+      include: {
+        user: {
+          select: { username: true, email: true }
+        }
+      }
     });
     return res.json({ success: true, logs });
   } catch (err: any) {

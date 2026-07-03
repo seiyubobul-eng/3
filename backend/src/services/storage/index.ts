@@ -18,6 +18,10 @@ export class StorageService {
           const { LocalStorageAdapter } = require('./local');
           this.instance = new LocalStorageAdapter();
           break;
+        case 's3':
+          const { S3StorageAdapter } = require('./s3');
+          this.instance = new S3StorageAdapter();
+          break;
         // Other cases like S3, R2, B2 can be added here
         default:
           throw new Error(`Unsupported storage provider: ${type}`);

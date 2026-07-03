@@ -33,7 +33,7 @@ export async function createShare(req: AuthenticatedRequest, res: Response) {
       passwordHash = await bcrypt.hash(password, 10);
     }
 
-    const share = await prisma.share.create({
+    const share = await prisma.shareLink.create({
       data: {
         hash,
         passwordHash,
@@ -61,7 +61,7 @@ export async function getShare(req: Request, res: Response) {
   try {
     const { hash } = req.params;
 
-    const share = await prisma.share.findUnique({
+    const share = await prisma.shareLink.findUnique({
       where: { hash },
       include: {
         folder: true,
@@ -122,7 +122,7 @@ export async function unlockShare(req: Request, res: Response) {
       return res.status(400).json({ error: 'Password is required' });
     }
 
-    const share = await prisma.share.findUnique({
+    const share = await prisma.shareLink.findUnique({
       where: { hash },
       include: {
         folder: true,

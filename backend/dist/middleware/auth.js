@@ -50,19 +50,23 @@ async function authMiddleware(req, res, next) {
         const decoded = jwt.verify(token, secret);
         const session = await db_1.default.session.findUnique({
             where: { token },
-            include: { user: true }
+            include: {
+                user: {
+                    include: { role: true }
+                }
+            }
         });
-        if (!session || session.expiresAt < new Date()) {
+        if (!session || !session.user.active || session.expiresAt < new Date()) {
             if (session) {
                 await db_1.default.session.delete({ where: { id: session.id } }).catch(() => { });
             }
-            return res.status(401).json({ error: 'Session expired or invalid' });
+            return res.status(401).json({ error: 'Session expired, inactive or invalid' });
         }
         req.user = {
             id: session.user.id,
             email: session.user.email,
             username: session.user.username,
-            role: session.user.role
+            role: session.user.role?.name || 'USER'
         };
         next();
     }
@@ -78,14 +82,18 @@ async function optionalAuthMiddleware(req, res, next) {
             const decoded = jwt.verify(token, secret);
             const session = await db_1.default.session.findUnique({
                 where: { token },
-                include: { user: true }
+                include: {
+                    user: {
+                        include: { role: true }
+                    }
+                }
             });
-            if (session && session.expiresAt > new Date()) {
+            if (session && session.user.active && session.expiresAt > new Date()) {
                 req.user = {
                     id: session.user.id,
                     email: session.user.email,
                     username: session.user.username,
-                    role: session.user.role
+                    role: session.user.role?.name || 'USER'
                 };
             }
         }

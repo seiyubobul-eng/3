@@ -36,6 +36,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.register = register;
 exports.login = login;
 exports.logout = logout;
 exports.getSession = getSession;
@@ -43,16 +44,61 @@ const bcrypt = __importStar(require("bcryptjs"));
 const jwt = __importStar(require("jsonwebtoken"));
 const db_1 = __importDefault(require("../services/db"));
 const logger_1 = require("../middleware/logger");
+async function register(req, res) {
+    try {
+        const { email, password, username } = req.body;
+        if (!email || !password || !username) {
+            return res.status(400).json({ error: 'Email, password and username are required' });
+        }
+        const existingUser = await db_1.default.user.findUnique({ where: { email } });
+        if (existingUser) {
+            return res.status(400).json({ error: 'Email is already registered' });
+        }
+        const rounds = parseInt(process.env.BCRYPT_ROUNDS || '10', 10);
+        const hashedPassword = await bcrypt.hash(password, rounds);
+        // Resolve or create USER role
+        let userRole = await db_1.default.role.findUnique({ where: { name: 'USER' } });
+        if (!userRole) {
+            userRole = await db_1.default.role.create({
+                data: { name: 'USER', description: 'Regular visitor' }
+            });
+        }
+        const user = await db_1.default.user.create({
+            data: {
+                email,
+                password: hashedPassword,
+                username,
+                roleId: userRole.id,
+                active: true
+            }
+        });
+        await (0, logger_1.logActivity)('User Registration', `User ${username} registered`, req);
+        return res.json({
+            success: true,
+            message: 'Registration successful'
+        });
+    }
+    catch (err) {
+        return res.status(500).json({ error: err.message });
+    }
+}
 async function login(req, res) {
     try {
         const { email, password } = req.body;
         if (!email || !password) {
             return res.status(400).json({ error: 'Email and password are required' });
         }
-        const user = await db_1.default.user.findUnique({ where: { email } });
+        const user = await db_1.default.user.findUnique({
+            where: { email },
+            include: { role: true }
+        });
         if (!user) {
             await (0, logger_1.logActivity)('Login Failed', `Invalid credentials for ${email}`, req);
             return res.status(401).json({ error: 'Invalid credentials' });
+        }
+        if (!user.active) {
+            await (0, logger_1.logActivity)('Login Failed', `Account inactive for ${email}`, req);
+            return res.status(403).json({ error: 'Account is disabled. Please contact administrator.' });
         }
         const passwordMatch = await bcrypt.compare(password, user.password);
         if (!passwordMatch) {
@@ -92,7 +138,8 @@ async function login(req, res) {
             user: {
                 id: user.id,
                 email: user.email,
-                username: user.username
+                username: user.username,
+                role: user.role?.name || 'USER'
             }
         });
     }

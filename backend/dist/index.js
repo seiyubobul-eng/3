@@ -85,6 +85,21 @@ app.use((err, req, res, next) => {
 // Seed default administrator and default drive settings
 async function seedDatabase() {
     try {
+        // Ensure roles exist
+        let adminRole = await db_1.default.role.findUnique({ where: { name: 'ADMIN' } });
+        if (!adminRole) {
+            adminRole = await db_1.default.role.create({
+                data: { name: 'ADMIN', description: 'Super Administrator' }
+            });
+            console.log('[SEED] Created ADMIN role');
+        }
+        let userRole = await db_1.default.role.findUnique({ where: { name: 'USER' } });
+        if (!userRole) {
+            userRole = await db_1.default.role.create({
+                data: { name: 'USER', description: 'Standard User' }
+            });
+            console.log('[SEED] Created USER role');
+        }
         const userCount = await db_1.default.user.count();
         if (userCount === 0) {
             const email = process.env.ADMIN_EMAIL || 'admin@node-x.my.id';
@@ -95,7 +110,8 @@ async function seedDatabase() {
                     email,
                     password: hashedPassword,
                     username: 'Administrator',
-                    role: 'ADMIN'
+                    roleId: adminRole.id,
+                    active: true
                 }
             });
             console.log(`[SEED] Default Administrator created with email: ${email}`);

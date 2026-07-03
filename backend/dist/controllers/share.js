@@ -56,7 +56,7 @@ async function createShare(req, res) {
         if (password) {
             passwordHash = await bcrypt.hash(password, 10);
         }
-        const share = await db_1.default.share.create({
+        const share = await db_1.default.shareLink.create({
             data: {
                 hash,
                 passwordHash,
@@ -82,7 +82,7 @@ async function createShare(req, res) {
 async function getShare(req, res) {
     try {
         const { hash } = req.params;
-        const share = await db_1.default.share.findUnique({
+        const share = await db_1.default.shareLink.findUnique({
             where: { hash },
             include: {
                 folder: true,
@@ -136,7 +136,7 @@ async function unlockShare(req, res) {
         if (!password) {
             return res.status(400).json({ error: 'Password is required' });
         }
-        const share = await db_1.default.share.findUnique({
+        const share = await db_1.default.shareLink.findUnique({
             where: { hash },
             include: {
                 folder: true,

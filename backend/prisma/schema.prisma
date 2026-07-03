@@ -1,10 +1,19 @@
 datasource db {
-  provider = "sqlite"
-  url      = "file:./dev.db"
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
 }
 
 generator client {
   provider = "prisma-client-js"
+}
+
+model Role {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  users       User[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 }
 
 model User {
@@ -12,9 +21,12 @@ model User {
   email     String    @unique
   password  String
   username  String
-  role      String    @default("USER") // "ADMIN" or "USER"
+  roleId    String?
+  role      Role?     @relation(fields: [roleId], references: [id], onDelete: SetNull)
+  active    Boolean   @default(true)
   sessions  Session[]
   folders   Folder[]
+  auditLogs AuditLog[]
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 }
@@ -29,39 +41,40 @@ model Session {
 }
 
 model Folder {
-  id             String    @id @default(uuid())
+  id             String           @id @default(uuid())
   name           String
-  visibility     String    @default("PUBLIC") // "PUBLIC", "PROTECTED", "PRIVATE"
+  visibility     String           @default("PUBLIC") // "PUBLIC", "PROTECTED", "PRIVATE"
   passwordHash   String?
-  allowUpload    Boolean   @default(false)
+  allowUpload    Boolean          @default(false)
   ownerId        String?
-  owner          User?     @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  owner          User?            @relation(fields: [ownerId], references: [id], onDelete: SetNull)
   parentFolderId String?
-  parentFolder   Folder?   @relation("SubFolders", fields: [parentFolderId], references: [id], onDelete: Cascade)
-  subFolders     Folder[]  @relation("SubFolders")
+  parentFolder   Folder?          @relation("SubFolders", fields: [parentFolderId], references: [id], onDelete: Cascade)
+  subFolders     Folder[]         @relation("SubFolders")
   files          File[]
-  shares         Share[]
+  shareLinks     ShareLink[]
+  passwords      FolderPassword[]
   trashItems     Trash[]
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
 }
 
 model File {
-  id           String        @id @default(uuid())
-  originalName String
-  uuidName     String        @unique
-  mimeType     String
-  size         BigInt
-  folderId     String?
-  folder       Folder?       @relation(fields: [folderId], references: [id], onDelete: Cascade)
-  shares       Share[]
-  downloadLogs DownloadLog[]
-  trashItems   Trash[]
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
+  id              String            @id @default(uuid())
+  originalName    String
+  uuidName        String            @unique
+  mimeType        String
+  size            BigInt
+  folderId        String?
+  folder          Folder?           @relation(fields: [folderId], references: [id], onDelete: Cascade)
+  shareLinks      ShareLink[]
+  downloadHistory DownloadHistory[]
+  trashItems      Trash[]
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
 }
 
-model Share {
+model ShareLink {
   id               String    @id @default(uuid())
   hash             String    @unique
   passwordHash     String?
@@ -83,8 +96,28 @@ model Share {
   updatedAt        DateTime  @updatedAt
 }
 
-model ActivityLog {
+model FolderPassword {
+  id           String   @id @default(uuid())
+  folderId     String
+  folder       Folder   @relation(fields: [folderId], references: [id], onDelete: Cascade)
+  passwordHash String
+  createdAt    DateTime @default(now())
+}
+
+model StorageProvider {
   id        String   @id @default(uuid())
+  name      String
+  type      String   // "local" or "s3"
+  config    String   // JSON string containing configs
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
   event     String
   details   String?
   ipAddress String?
@@ -114,7 +147,7 @@ model Trash {
   deletedAt    DateTime  @default(now())
 }
 
-model DownloadLog {
+model DownloadHistory {
   id        String   @id @default(uuid())
   fileId    String
   file      File     @relation(fields: [fileId], references: [id], onDelete: Cascade)

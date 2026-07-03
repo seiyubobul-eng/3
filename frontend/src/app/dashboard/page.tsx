@@ -83,8 +83,62 @@ export default function Dashboard() {
   const router = useRouter();
   const [authenticated, setAuthenticated] = useState<boolean | null>(null);
   const [user, setUser] = useState<any>(null);
-  const [activeTab, setActiveTab] = useState<'files' | 'shares' | 'activity' | 'trash' | 'settings'>('files');
+  const [activeTab, setActiveTab] = useState<'files' | 'shares' | 'users' | 'stats' | 'activity' | 'trash' | 'settings'>('files');
   
+  // Admin user list state
+  const [usersList, setUsersList] = useState<any[]>([]);
+
+  const fetchUsersList = async () => {
+    try {
+      const data = await apiFetch('/api/admin/users');
+      if (data && data.success) {
+        setUsersList(data.users);
+      }
+    } catch (err: any) {
+      showToast(err.message, 'error');
+    }
+  };
+
+  const handleToggleUserStatus = async (userId: string, currentStatus: boolean) => {
+    try {
+      await apiFetch(`/api/admin/users/${userId}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ active: !currentStatus })
+      });
+      showToast('User status updated');
+      fetchUsersList();
+    } catch (err: any) {
+      showToast(err.message, 'error');
+    }
+  };
+
+  const handleToggleUserRole = async (userId: string, currentRole: string) => {
+    const targetRole = currentRole === 'ADMIN' ? 'USER' : 'ADMIN';
+    try {
+      await apiFetch(`/api/admin/users/${userId}/role`, {
+        method: 'PATCH',
+        body: JSON.stringify({ roleName: targetRole })
+      });
+      showToast('User role updated');
+      fetchUsersList();
+    } catch (err: any) {
+      showToast(err.message, 'error');
+    }
+  };
+
+  const handleDeleteUser = async (userId: string) => {
+    if (!confirm('Are you sure you want to delete this user account permanently?')) return;
+    try {
+      await apiFetch(`/api/admin/users/${userId}`, {
+        method: 'DELETE'
+      });
+      showToast('User deleted');
+      fetchUsersList();
+    } catch (err: any) {
+      showToast(err.message, 'error');
+    }
+  };
+
   // Toast notifications
   const [toasts, setToasts] = useState<any[]>([]);
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
@@ -325,44 +379,98 @@ export default function Dashboard() {
         status: 'pending'
       });
 
-      // Run XHR Request for upload progress tracking
-      const xhr = new XMLHttpRequest();
-      xhr.open('POST', `${BACKEND_URL}/api/file/upload`, true);
-      xhr.withCredentials = true;
+      // If file size is large (>5MB), upload in chunks
+      if (f.size > 5 * 1024 * 1024) {
+        const CHUNK_SIZE = 2 * 1024 * 1024; // 2MB
+        const totalChunks = Math.ceil(f.size / CHUNK_SIZE);
+        const uploadId = Math.random().toString(36).substring(2, 15);
 
-      xhr.upload.addEventListener('progress', (event) => {
-        if (event.lengthComputable) {
-          const percent = Math.round((event.loaded / event.total) * 100);
-          setUploadQueue(prev => prev.map(t => t.id === taskId ? { ...t, progress: percent, status: 'uploading' } : t));
-        }
-      });
-
-      xhr.addEventListener('load', () => {
-        if (xhr.status === 200) {
-          setUploadQueue(prev => prev.map(t => t.id === taskId ? { ...t, progress: 100, status: 'completed' } : t));
-          showToast(`Uploaded "${f.name}"`);
-          fetchExplorerItems();
-        } else {
-          let error = 'Upload failed';
+        const uploadNextChunk = async (chunkIndex: number) => {
+          if (chunkIndex >= totalChunks) return;
+          
+          const start = chunkIndex * CHUNK_SIZE;
+          const end = Math.min(start + CHUNK_SIZE, f.size);
+          const chunk = f.slice(start, end);
+          
+          const formData = new FormData();
+          formData.append('file', chunk);
+          formData.append('chunkIndex', chunkIndex.toString());
+          formData.append('totalChunks', totalChunks.toString());
+          formData.append('uploadId', uploadId);
+          formData.append('fileName', f.name);
+          formData.append('folderId', currentFolderId || '');
+          
           try {
-            const data = JSON.parse(xhr.responseText);
-            error = data.error || error;
-          } catch (_) {}
+            const res = await fetch(`${BACKEND_URL}/api/file/upload-chunk`, {
+              method: 'POST',
+              body: formData,
+              credentials: 'include'
+            });
+            if (!res.ok) {
+              let errMsg = 'Chunk upload failed';
+              try {
+                const data = await res.json();
+                errMsg = data.error || errMsg;
+              } catch (_) {}
+              throw new Error(errMsg);
+            }
+            
+            const progress = Math.round(((chunkIndex + 1) / totalChunks) * 100);
+            setUploadQueue(prev => prev.map(t => t.id === taskId ? { ...t, progress, status: chunkIndex === totalChunks - 1 ? 'completed' : 'uploading' } : t));
+            
+            if (chunkIndex === totalChunks - 1) {
+              showToast(`Uploaded "${f.name}"`);
+              fetchExplorerItems();
+            } else {
+              await uploadNextChunk(chunkIndex + 1);
+            }
+          } catch (err: any) {
+            setUploadQueue(prev => prev.map(t => t.id === taskId ? { ...t, status: 'failed' } : t));
+            showToast(err.message || 'Chunk upload failed', 'error');
+          }
+        };
+        
+        setTimeout(() => uploadNextChunk(0), 10);
+      } else {
+        // Run standard XHR Request
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', `${BACKEND_URL}/api/file/upload`, true);
+        xhr.withCredentials = true;
+
+        xhr.upload.addEventListener('progress', (event) => {
+          if (event.lengthComputable) {
+            const percent = Math.round((event.loaded / event.total) * 100);
+            setUploadQueue(prev => prev.map(t => t.id === taskId ? { ...t, progress: percent, status: 'uploading' } : t));
+          }
+        });
+
+        xhr.addEventListener('load', () => {
+          if (xhr.status === 200) {
+            setUploadQueue(prev => prev.map(t => t.id === taskId ? { ...t, progress: 100, status: 'completed' } : t));
+            showToast(`Uploaded "${f.name}"`);
+            fetchExplorerItems();
+          } else {
+            let error = 'Upload failed';
+            try {
+              const data = JSON.parse(xhr.responseText);
+              error = data.error || error;
+            } catch (_) {}
+            setUploadQueue(prev => prev.map(t => t.id === taskId ? { ...t, status: 'failed' } : t));
+            showToast(error, 'error');
+          }
+        });
+
+        xhr.addEventListener('error', () => {
           setUploadQueue(prev => prev.map(t => t.id === taskId ? { ...t, status: 'failed' } : t));
-          showToast(error, 'error');
-        }
-      });
+          showToast('Network upload error', 'error');
+        });
 
-      xhr.addEventListener('error', () => {
-        setUploadQueue(prev => prev.map(t => t.id === taskId ? { ...t, status: 'failed' } : t));
-        showToast('Network upload error', 'error');
-      });
+        const formData = new FormData();
+        formData.append('folderId', currentFolderId || '');
+        formData.append('files', f);
 
-      const formData = new FormData();
-      formData.append('folderId', currentFolderId || '');
-      formData.append('files', f);
-
-      xhr.send(formData);
+        xhr.send(formData);
+      }
     }
 
     setUploadQueue(prev => [...prev, ...newTasks]);
@@ -558,6 +666,7 @@ export default function Dashboard() {
   useEffect(() => {
     if (!authenticated) return;
     if (activeTab === 'shares') fetchShares();
+    if (activeTab === 'users') fetchUsersList();
     if (activeTab === 'activity') fetchLogs();
     if (activeTab === 'trash') fetchTrash();
     if (activeTab === 'settings') fetchSettings();
@@ -639,6 +748,10 @@ export default function Dashboard() {
             {[
               { id: 'files', label: 'Files & Folders', icon: Folder },
               { id: 'shares', label: 'Shares Management', icon: Link2 },
+              ...(user?.role === 'ADMIN' ? [
+                { id: 'users', label: 'User Accounts', icon: User },
+                { id: 'stats', label: 'Download Stats', icon: DownloadCloud }
+              ] : []),
               { id: 'activity', label: 'Activity Logs', icon: Clock },
               { id: 'trash', label: 'Recycle Bin', icon: Trash2 },
               { id: 'settings', label: 'Drive Settings', icon: SettingsIcon },
@@ -1017,6 +1130,170 @@ export default function Dashboard() {
                       ))}
                   </div>
                 )}
+              </div>
+            </div>
+          )}
+
+          {/* USER MANAGEMENT TAB (ADMIN ONLY) */}
+          {activeTab === 'users' && user?.role === 'ADMIN' && (
+            <div className="bg-gray-900/30 border border-white/5 rounded-2xl overflow-hidden flex flex-col">
+              <div className="p-4 border-b border-white/5 flex justify-between items-center bg-gray-900/10">
+                <span className="text-xs font-bold text-gray-400 uppercase tracking-wider">User Accounts Console</span>
+                <button onClick={fetchUsersList} className="p-1.5 text-gray-400 hover:text-white rounded hover:bg-white/5 transition-all">
+                  <RefreshCw className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-gray-950/50 text-gray-400 border-b border-white/5">
+                      <th className="p-3">Username</th>
+                      <th className="p-3">Email</th>
+                      <th className="p-3">Role</th>
+                      <th className="p-3">Status</th>
+                      <th className="p-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {usersList.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="text-center p-8 text-gray-500">No users found.</td>
+                      </tr>
+                    ) : (
+                      usersList.map(u => (
+                        <tr key={u.id} className="border-b border-white/5 hover:bg-white/5 transition-all text-gray-300">
+                          <td className="p-3 font-semibold whitespace-nowrap">{u.username}</td>
+                          <td className="p-3">{u.email}</td>
+                          <td className="p-3">
+                            <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                              u.role?.name === 'ADMIN' ? 'bg-blue-500/10 text-blue-400 border border-blue-500/20' : 'bg-gray-800 text-gray-400'
+                            }`}>
+                              {u.role?.name || 'USER'}
+                            </span>
+                          </td>
+                          <td className="p-3">
+                            <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                              u.active ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-red-500/10 text-red-400 border border-red-500/20'
+                            }`}>
+                              {u.active ? 'Active' : 'Disabled'}
+                            </span>
+                          </td>
+                          <td className="p-3 text-right flex items-center justify-end gap-2.5">
+                            <button
+                              onClick={() => handleToggleUserStatus(u.id, u.active)}
+                              className={`py-1 px-2.5 rounded-lg border text-[10px] font-bold transition-all ${
+                                u.active 
+                                  ? 'border-amber-500/20 hover:bg-amber-500/10 text-amber-400' 
+                                  : 'border-emerald-500/20 hover:bg-emerald-500/10 text-emerald-400'
+                              }`}
+                            >
+                              {u.active ? 'Disable' : 'Enable'}
+                            </button>
+                            <button
+                              onClick={() => handleToggleUserRole(u.id, u.role?.name)}
+                              className="py-1 px-2.5 rounded-lg border border-blue-500/20 hover:bg-blue-500/10 text-blue-400 text-[10px] font-bold transition-all"
+                            >
+                              Toggle Role
+                            </button>
+                            {u.id !== user.id && (
+                              <button
+                                onClick={() => handleDeleteUser(u.id)}
+                                className="py-1 px-2.5 rounded-lg border border-red-500/20 hover:bg-red-500/10 text-red-400 text-[10px] font-bold transition-all"
+                              >
+                                Delete
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* DOWNLOAD METRICS & STATS TAB (ADMIN ONLY) */}
+          {activeTab === 'stats' && user?.role === 'ADMIN' && (
+            <div className="flex flex-col gap-6">
+              {/* Stat Grid counters */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                {[
+                  { label: 'Total Downloads', count: stats.totalDownloads || 0, color: 'text-blue-400', desc: 'Cumulative download triggers' },
+                  { label: 'Downloads Today', count: stats.downloadToday || 0, color: 'text-amber-400', desc: 'Recorded past 24 hours' },
+                  { label: 'Downloads Week', count: stats.downloadWeek || 0, color: 'text-emerald-400', desc: 'Recorded past 7 days' },
+                  { label: 'Downloads Month', count: stats.downloadMonth || 0, color: 'text-purple-400', desc: 'Recorded past 30 days' },
+                ].map((s, idx) => (
+                  <div key={idx} className="bg-gray-900/30 border border-white/5 p-5 rounded-2xl flex flex-col gap-1">
+                    <span className="text-[10px] text-gray-500 font-bold uppercase tracking-wider">{s.label}</span>
+                    <span className={`text-2xl font-black ${s.color}`}>{s.count}</span>
+                    <span className="text-[9px] text-gray-500">{s.desc}</span>
+                  </div>
+                ))}
+              </div>
+
+              {/* Total Visitors & Seeding Analytics card */}
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div className="lg:col-span-2 bg-gray-900/30 border border-white/5 rounded-2xl flex flex-col">
+                  <div className="p-4 border-b border-white/5 bg-gray-900/10 flex justify-between items-center">
+                    <span className="text-xs font-bold text-gray-400 uppercase tracking-wider">Recent Download History Log</span>
+                    <button onClick={fetchStats} className="p-1.5 text-gray-400 hover:text-white rounded hover:bg-white/5 transition-all">
+                      <RefreshCw className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs border-collapse">
+                      <thead>
+                        <tr className="bg-gray-950/50 text-gray-400 border-b border-white/5">
+                          <th className="p-3">Time</th>
+                          <th className="p-3">File Name</th>
+                          <th className="p-3">Size</th>
+                          <th className="p-3">IP Address</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {!stats.recentDownloads || stats.recentDownloads.length === 0 ? (
+                          <tr>
+                            <td colSpan={4} className="text-center p-8 text-gray-500">No downloads recorded yet.</td>
+                          </tr>
+                        ) : (
+                          stats.recentDownloads.map((d: any) => (
+                            <tr key={d.id} className="border-b border-white/5 hover:bg-white/5 transition-all text-gray-300">
+                              <td className="p-3 whitespace-nowrap">{new Date(d.timestamp).toLocaleString()}</td>
+                              <td className="p-3 max-w-xs truncate" title={d.fileName}>{d.fileName}</td>
+                              <td className="p-3 font-mono">{formatBytes(d.size)}</td>
+                              <td className="p-3 font-mono">{d.ipAddress || '--'}</td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                <div className="bg-gray-900/30 border border-white/5 p-6 rounded-2xl flex flex-col gap-4">
+                  <span className="text-xs font-bold text-gray-400 uppercase tracking-wider border-b border-white/5 pb-2">Engagement Overview</span>
+                  
+                  <div className="flex flex-col gap-1.5">
+                    <span className="text-xs text-gray-500">Total Unique Visitors</span>
+                    <span className="text-3xl font-extrabold text-white">{stats.totalVisitor || 0}</span>
+                    <span className="text-[10px] text-gray-500">Determined from unique IP logs.</span>
+                  </div>
+
+                  <div className="w-full h-[1px] bg-white/5"></div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <span className="text-xs text-gray-500">New Uploads Today</span>
+                    <span className="text-2xl font-bold text-blue-400">{stats.uploadToday || 0} Files</span>
+                  </div>
+
+                  <div className="w-full h-[1px] bg-white/5"></div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <span className="text-xs text-gray-500">Total Shares Logged</span>
+                    <span className="text-2xl font-bold text-purple-400">{stats.totalShares || 0} Links</span>
+                  </div>
+                </div>
               </div>
             </div>
           )}

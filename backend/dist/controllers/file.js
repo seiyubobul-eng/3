@@ -311,7 +311,7 @@ async function streamFile(req, res, asAttachment = false) {
             res.writeHead(200, headers);
         }
         if (asAttachment) {
-            await db_1.default.downloadLog.create({
+            await db_1.default.downloadHistory.create({
                 data: {
                     fileId: file.id,
                     ipAddress: req.headers['x-forwarded-for'] || req.ip || null,

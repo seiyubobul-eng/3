@@ -117,6 +117,17 @@ export default function Login() {
             {!loading && <ArrowRight className="w-4 h-4" />}
           </button>
         </form>
+
+        <div className="text-center text-xs text-gray-400">
+          Don&apos;t have an account?{' '}
+          <button 
+            type="button"
+            onClick={() => router.push('/register')} 
+            className="text-blue-400 hover:underline font-semibold"
+          >
+            Register here
+          </button>
+        </div>
       </motion.div>
 
       <div className="absolute bottom-6 text-xs text-gray-500 font-medium">

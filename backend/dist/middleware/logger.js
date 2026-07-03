@@ -9,8 +9,10 @@ async function logActivity(event, details = null, req) {
     try {
         const ipAddress = req ? (req.headers['x-forwarded-for'] || req.ip || req.socket.remoteAddress || null) : null;
         const userAgent = req ? (req.headers['user-agent'] || null) : null;
-        await db_1.default.activityLog.create({
+        const userId = req && req.user ? req.user.id : null;
+        await db_1.default.auditLog.create({
             data: {
+                userId,
                 event,
                 details,
                 ipAddress,

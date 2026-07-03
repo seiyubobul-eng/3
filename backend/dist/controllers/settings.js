@@ -49,19 +49,74 @@ async function getDashboardStats(req, res) {
     try {
         const totalFiles = await db_1.default.file.count({ where: { trashItems: { none: {} } } });
         const totalFolders = await db_1.default.folder.count({ where: { trashItems: { none: {} } } });
-        const totalShares = await db_1.default.share.count();
+        const totalShares = await db_1.default.shareLink.count();
         const sumResult = await db_1.default.file.aggregate({
             _sum: { size: true },
             where: { trashItems: { none: {} } }
         });
         const storageUsedBytes = sumResult._sum.size ? sumResult._sum.size.toString() : '0';
+        // Download Statistics
+        const totalDownloads = await db_1.default.downloadHistory.count();
+        const startOfToday = new Date();
+        startOfToday.setHours(0, 0, 0, 0);
+        const downloadToday = await db_1.default.downloadHistory.count({
+            where: { timestamp: { gte: startOfToday } }
+        });
+        const startOfSevenDaysAgo = new Date();
+        startOfSevenDaysAgo.setDate(startOfSevenDaysAgo.getDate() - 7);
+        const downloadWeek = await db_1.default.downloadHistory.count({
+            where: { timestamp: { gte: startOfSevenDaysAgo } }
+        });
+        const startOfThirtyDaysAgo = new Date();
+        startOfThirtyDaysAgo.setDate(startOfThirtyDaysAgo.getDate() - 30);
+        const downloadMonth = await db_1.default.downloadHistory.count({
+            where: { timestamp: { gte: startOfThirtyDaysAgo } }
+        });
+        // Upload Statistics
+        const uploadToday = await db_1.default.file.count({
+            where: {
+                createdAt: { gte: startOfToday },
+                trashItems: { none: {} }
+            }
+        });
+        // Visitor Statistics (Unique IPs in Audit logs)
+        const uniqueIps = await db_1.default.auditLog.groupBy({
+            by: ['ipAddress'],
+            where: { ipAddress: { not: null } }
+        });
+        const totalVisitor = uniqueIps.length;
+        // Detailed Download Log list for visualization
+        const recentDownloadsRaw = await db_1.default.downloadHistory.findMany({
+            orderBy: { timestamp: 'desc' },
+            take: 20,
+            include: {
+                file: {
+                    select: { originalName: true, size: true }
+                }
+            }
+        });
+        const recentDownloads = recentDownloadsRaw.map(d => ({
+            id: d.id,
+            fileName: d.file?.originalName || 'Unknown file',
+            size: d.file?.size ? d.file.size.toString() : '0',
+            ipAddress: d.ipAddress,
+            userAgent: d.userAgent,
+            timestamp: d.timestamp
+        }));
         return res.json({
             success: true,
             stats: {
                 totalFiles,
                 totalFolders,
                 totalShares,
-                storageUsedBytes
+                storageUsedBytes,
+                totalDownloads,
+                totalVisitor,
+                uploadToday,
+                downloadToday,
+                downloadWeek,
+                downloadMonth,
+                recentDownloads
             }
         });
     }
@@ -72,9 +127,14 @@ async function getDashboardStats(req, res) {
 // Fetch activity logs
 async function getLogs(req, res) {
     try {
-        const logs = await db_1.default.activityLog.findMany({
+        const logs = await db_1.default.auditLog.findMany({
             orderBy: { timestamp: 'desc' },
-            take: 100 // Last 100 entries
+            take: 100, // Last 100 entries
+            include: {
+                user: {
+                    select: { username: true, email: true }
+                }
+            }
         });
         return res.json({ success: true, logs });
     }

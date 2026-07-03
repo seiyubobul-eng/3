@@ -47,9 +47,11 @@ const file_1 = require("../controllers/file");
 const share_1 = require("../controllers/share");
 const settings_1 = require("../controllers/settings");
 const folders_1 = require("../controllers/folders");
+const admin_1 = require("../controllers/admin");
 const router = (0, express_1.Router)();
 const upload = (0, multer_1.default)({ dest: os.tmpdir() });
 // --- AUTHENTICATION ROUTES ---
+router.post('/auth/register', auth_2.register);
 router.post('/auth/login', auth_2.login);
 router.post('/auth/logout', auth_1.authMiddleware, auth_2.logout);
 router.get('/auth/session', auth_1.authMiddleware, auth_2.getSession);
@@ -87,4 +89,9 @@ router.get('/settings/logs', auth_1.authMiddleware, settings_1.getLogs);
 router.get('/settings/trash', auth_1.authMiddleware, settings_1.getTrash);
 router.post('/settings/trash/:id/restore', auth_1.authMiddleware, settings_1.restoreTrash);
 router.delete('/settings/trash/:id', auth_1.authMiddleware, settings_1.emptyTrashItem);
+// --- ADMIN MANAGEMENT ROUTES ---
+router.get('/admin/users', auth_1.authMiddleware, admin_1.listUsers);
+router.patch('/admin/users/:id/status', auth_1.authMiddleware, admin_1.updateUserStatus);
+router.patch('/admin/users/:id/role', auth_1.authMiddleware, admin_1.updateUserRole);
+router.delete('/admin/users/:id', auth_1.authMiddleware, admin_1.deleteUser);
 exports.default = router;
